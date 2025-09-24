@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Body Count Scanner</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+       font-family:Inter,system-ui;background:linear-gradient(180deg,#04101f,#071126);color:#e6f0ff}
+  .container{display:flex;flex-direction:column;align-items:center;gap:16px}
+  .card{width:360px;background:rgba(255,255,255,0.05);padding:20px;border-radius:14px;
+        box-shadow:0 12px 30px rgba(2,6,23,0.6);text-align:center}
+  input,button{margin:6px 0;padding:10px;border-radius:8px;border:none;width:100%}
+  button{background:#1f6feb;color:#fff;font-weight:600;cursor:pointer}
+  .finger{width:180px;height:180px;margin:14px auto;border-radius:18px;position:relative;display:grid;
+          place-items:center;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.1);
+          cursor:pointer;overflow:hidden}
+  .scanline{position:absolute;left:-40%;top:-150%;width:200%;height:120%;transform:rotate(25deg);
+            filter:blur(12px);opacity:0;background:linear-gradient(90deg,transparent,#3b82f6,transparent)}
+  .result{margin-top:12px;font-weight:700;font-size:18px}
+  video{width:100%;border-radius:8px;display:none;background:#000;margin:8px 0}
+  img.captured{max-width:180px;border-radius:8px;border:2px solid rgba(255,255,255,0.04);display:none;margin:8px auto}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <h2>Enter Friend Details</h2>
+    <input id="name" type="text" placeholder="Full Name e.g. Sandesh Jadhav" />
+    <input id="dob" type="date" />
+    <video id="video" autoplay playsinline muted></video>
+    <button id="openCamBtn">Open Camera</button>
+    <button id="captureBtn" disabled>Capture Photo</button>
+    <button id="closeCamBtn" style="display:none;background:#e05555">Close Camera</button>
+    <img id="preview" class="captured" alt="Captured Photo"/>
+  </div>
+
+  <div class="card">
+    <div id="finger" class="finger">
+      <div id="scanline" class="scanline"></div>
+      <span style="color:#9fb0d6">Tap to Scan</span>
+    </div>
+    <div id="result" class="result">Enter details & tap scanner</div>
+  </div>
+</div>
+
+<script>
+// === Dataset: full name + dob => body count ===
+const prankData = {
+  "sandesh jadhav|2005-05-05": "7 (two girl interaction👧🏻)",
+  "girish chavhan|2006-05-20": "0",
+  "pradip jadhav|2005-09-13": "-∞",
+  "manoj rade|2006-06-03": "0.5 (male to male contact)",
+  "prajwal mohotkar|2005-09-16": "0.5 (male to male contact)",
+  "abhinav rathod|2007-09-19": "1",
+  "dhruv wandhe|2007-09-14": "3",
+  "shrikrushna khatik|2006-08-15": "0",
+  "krushna khatik|2006-08-15": "0",
+  "satyam rathod|2005-09-28": "0 (King 👑)",
+  "pranav jadhav|2007-05-04": "Your nuni is so little 😂",
+  "pranav jadhav|2008-05-04": "Your nuni is so little 😂",
+  "pranav jadhav|2009-05-04": "Your nuni is so little 😂"
+};
+const randomResults = ["0","1","2","3","5+","Legendary: 20+","Secret 🔥","LOL -999"];
+
+const nameEl=document.getElementById("name");
+const dobEl=document.getElementById("dob");
+const finger=document.getElementById("finger");
+const scanline=document.getElementById("scanline");
+const resultEl=document.getElementById("result");
+const video=document.getElementById("video");
+const preview=document.getElementById("preview");
+const openCamBtn=document.getElementById("openCamBtn");
+const captureBtn=document.getElementById("captureBtn");
+const closeCamBtn=document.getElementById("closeCamBtn");
+
+let stream=null;
+let capturedDataUrl=null;
+let scanning=false;
+
+// --- Camera controls ---
+openCamBtn.addEventListener("click", async()=>{
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
+    video.srcObject=stream;
+    video.style.display="block";
+    captureBtn.disabled=false;
+    openCamBtn.disabled=true;
+    closeCamBtn.style.display="inline-block";
+  } catch(e){
+    alert("Camera access denied or not found");
+  }
+});
+captureBtn.addEventListener("click",()=>{
+  if(!stream) return;
+  const canvas=document.createElement("canvas");
+  canvas.width=video.videoWidth||640;
+  canvas.height=video.videoHeight||480;
+  canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+  capturedDataUrl=canvas.toDataURL("image/png");
+  preview.src=capturedDataUrl;
+  preview.style.display="block";
+});
+closeCamBtn.addEventListener("click",()=>{
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  video.style.display="none";
+  captureBtn.disabled=true;
+  openCamBtn.disabled=false;
+  closeCamBtn.style.display="none";
+  preview.style.display="none";
+  capturedDataUrl=null;
+});
+
+// --- Scan animation ---
+function animateScan(cb){
+  scanline.style.transition="none";
+  scanline.style.opacity="0";
+  scanline.style.transform="translateY(-180%) rotate(25deg)";
+  requestAnimationFrame(()=>{
+    scanline.style.transition="transform 1.5s ease-in-out, opacity .25s";
+    scanline.style.opacity="1";
+    scanline.style.transform="translateY(220%) rotate(25deg)";
+  });
+  setTimeout(cb,3500); // run 3.5s
+}
+
+function normalizeName(n){return String(n||"").trim().toLowerCase();}
+function compositeKey(name,dob){return `${normalizeName(name)}|${dob||""}`;}
+function getRandomResult(){return randomResults[Math.floor(Math.random()*randomResults.length)];}
+
+finger.addEventListener("click",()=>{
+  if(scanning) return;
+  const name=nameEl.value;
+  const dob=dobEl.value;
+  if(!name||!dob){resultEl.textContent="⚠️ Enter full name and DOB first";return;}
+
+  scanning=true;
+
+  // funny scanning messages
+  const messages=[
+    "📡 Asking the gods...",
+    "🔍 Consulting Jhony Sins...",
+    "🧠 Calculating body count...",
+    "📜 Retrieving secret scrolls...",
+    "💫 Asking the universe..."
+  ];
+  let i=0;
+  resultEl.textContent=messages[i];
+  const interval=setInterval(()=>{
+    i=(i+1)%messages.length;
+    resultEl.textContent=messages[i];
+  },700);
+
+  animateScan(()=>{
+    clearInterval(interval);
+    scanning=false;
+    const key=compositeKey(name,dob);
+    const stored=prankData[key];
+    let finalResult=stored?`Body Count: ${stored}`:`Body Count: ${getRandomResult()} 😜`;
+
+    let photoHtml=capturedDataUrl?`<img src="${capturedDataUrl}" alt="captured photo" style="max-width:180px;border-radius:8px;margin:8px auto;display:block">`:"";
+
+    document.body.innerHTML=`
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:Inter,system-ui;background:linear-gradient(180deg,#04101f,#071126);color:#e6f0ff;text-align:center">
+        <div style="max-width:360px;background:rgba(255,255,255,0.05);padding:20px;border-radius:14px">
+          <h1>🎉 Your Result</h1>
+          ${photoHtml}
+          <div style="font-size:22px;font-weight:800;margin-top:10px">${finalResult}</div>
+          <div style="margin-top:10px">
+            <div><strong>Name:</strong> ${name}</div>
+            <div><strong>DOB:</strong> ${dob}</div>
+            <div style="margin-top:12px"><button onclick="location.reload()">Start New</button></div>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+});
+</script>
+</body>
+</html>
